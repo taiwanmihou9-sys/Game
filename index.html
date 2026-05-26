@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Troll Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            color: #fff;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            border: 4px solid #fff;
+            background-color: #000;
+            box-shadow: 0 0 20px rgba(255,255,255,0.2);
+        }
+        .stage {
+            display: none;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .active {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        /* Stage 1: Tic Tac Toe */
+        .ttt-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 100px);
+            grid-template-rows: repeat(3, 100px);
+            gap: 10px;
+        }
+        .ttt-cell {
+            background-color: #222;
+            border: 2px solid #fff;
+            font-size: 48px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .ttt-cell:hover { background-color: #333; }
+        /* Stage 4: Meme */
+        #meme-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        canvas {
+            display: block;
+            background: #000;
+        }
+        h2 {
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="stage1" class="stage active">
+        <h2>Stage 1: 圈圈叉叉 (Player vs Bot)</h2>
+        <div class="ttt-grid" id="ttt-board">
+            <div class="ttt-cell" data-index="0"></div>
+            <div class="ttt-cell" data-index="1"></div>
+            <div class="ttt-cell" data-index="2"></div>
+            <div class="ttt-cell" data-index="3"></div>
+            <div class="ttt-cell" data-index="4"></div>
+            <div class="ttt-cell" data-index="5"></div>
+            <div class="ttt-cell" data-index="6"></div>
+            <div class="ttt-cell" data-index="7"></div>
+            <div class="ttt-cell" data-index="8"></div>
+        </div>
+    </div>
+
+    <div id="stage2" class="stage">
+        <canvas id="racingCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <div id="stage3" class="stage">
+        <canvas id="parkourCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <div id="stage4" class="stage">
+        <img id="meme-img" src="https://upload.wikimedia.org/wikipedia/commons/e/e7/Mao_Zedong_1963.jpg" alt="Mao">
+    </div>
+</div>
+
+<script>
+    // 全局切換邏輯
+    function switchStage(from, to) {
+        document.getElementById('stage' + from).classList.remove('active');
+        document.getElementById('stage' + to).classList.add('active');
+        if (to === 2) initStage2();
+        if (to === 3) initStage3();
+    }
+
+    // ==========================================
+    // STAGE 1: 圈圈叉叉邏輯 (必輸機器人)
+    // ==========================================
+    const cells = document.querySelectorAll('.ttt-cell');
+    let board = ["", "", "", "", "", "", "", "", ""];
+    
+    cells.forEach(cell => cell.addEventListener('click', playerTurn));
+
+    function playerTurn(e) {
+        const idx = e.target.getAttribute('data-index');
+        if (board[idx] !== "") return;
+
+        board[idx] = "O";
+        e.target.innerText = "O";
+        e.target.style.color = "#00ffcc";
+
+        if (checkPreWin("O")) {
+            // 玩家快贏了！立刻觸發切換
+            setTimeout(() => { switchStage(1, 2); }, 300);
+            return;
+        }
+
+        setTimeout(botTurn, 400);
+    }
+
+    function botTurn() {
+        // 尋找空位
+        let emptyIndices = board.map((val, idx) => val === "" ? idx : null).filter(val => val !== null);
+        if (emptyIndices.length === 0) return;
+
+        // 智障 AI：隨機亂填，且「絕對不」去阻擋玩家即將連線的格子
+        let chosenIdx = emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
+        
+        board[chosenIdx] = "X";
+        cells[chosenIdx].innerText = "X";
+        cells[chosenIdx].style.color = "#ff4444";
+    }
+
+    // 檢查某方是否「差一步就贏」
+    function checkPreWin(player) {
+        const winPatterns = [
+            [0,1,2], [3,4,5], [6,7,8], // 橫
+            [0,3,6], [1,4,7], [2,5,8], // 直
+            [0,4,8], [2,4,6]           // 斜
+        ];
+        return winPatterns.some(pattern => {
+            const count = pattern.filter(idx => board[idx] === player).length;
+            const empty = pattern.filter(idx => board[idx] === "").length;
+            return count === 2 && empty === 1; // 有兩個棋子且剩一個空位
+        });
+    }
+
+    // ==========================================
+    // STAGE 2: 賽車遊戲邏輯 (地獄難度 + 快到終點切換)
+    // ==========================================
+    let racingAnimation;
+    function initStage2() {
+        const canvas = document.getElementById('racingCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let playerX = 350;
+        let playerY = 500;
+        let botX = 450;
+        let botY = 510;
+        let distanceTravelled = 0;
+        const targetDistance = 2000; // 總賽程長度
+        
+        let obstacles = [];
+        let keys = {};
+
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function spawnObstacle() {
+            if (Math.random() < 0.15) { // 障礙物超多
+                obstacles.push({
+                    x: Math.random() * (550 - 250) + 250,
+                    y: -50,
+                    width: 40,
+                    height: 40,
+                    speed: 12 // 速度極快
+                });
+            }
+        }
+
+        function updateRacing() {
+            // 玩家操作
+            if (keys['ArrowLeft'] || keys['a']) playerX -= 7;
+            if (keys['ArrowRight'] || keys['d']) playerX += 7;
+            
+            // 邊界限制
+            if (playerX < 250) playerX = 250;
+            if (playerX > 510) playerX = 510;
+
+            // 賽車前進
+            distanceTravelled += 8;
+            
+            // 機器人表現（故意在中途落後、撞牆）
+            if (distanceTravelled > 500 && distanceTravelled < 1200) {
+                botX += (Math.random() - 0.5) * 15; // 蛇行蛇到撞牆
+            } else {
+                botY += 0.1; // 慢慢掉出螢幕
+            }
+
+            // 障礙物邏輯
+            spawnObstacle();
+            obstacles.forEach(obs => {
+                obs.y += obs.speed;
+                // 玩家有無敵判定或擦傷沒死（為了能推進劇情，作弊不讓玩家真死，只做視覺震撼）
+            });
+            obstacles = obstacles.filter(obs => obs.y < 600);
+
+            // 繪製
+            ctx.clearRect(0, 0, 800, 600);
+            
+            // 跑道
+            ctx.fillStyle = '#333';
+            ctx.fillRect(250, 0, 300, 600);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(245, 0, 5, 600);
+            ctx.fillRect(550, 0, 5, 600);
+
+            // 終點線逼近
+            if (targetDistance - distanceTravelled < 400) {
+                ctx.fillStyle = '#fff';
+                for(let i=250; i<550; i+=20) {
+                    ctx.fillRect(i, 100 - (targetDistance - distanceTravelled), 10, 10);
+                }
+            }
+
+            // 繪製玩家車 (綠)
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillRect(playerX, playerY, 40, 60);
+
+            // 繪製機器人車 (紅)
+            ctx.fillStyle = '#ff4444';
+            ctx.fillRect(botX, botY, 40, 60);
+
+            // 繪製障礙物
+            ctx.fillStyle = '#ffcc00';
+            obstacles.forEach(obs => ctx.fillRect(obs.x, obs.y, obs.width, obs.height));
+
+            // 快到終點線（剩下50px）時突然切換
+            if (targetDistance - distanceTravelled <= 50) {
+                cancelAnimationFrame(racingAnimation);
+                switchStage(2, 3);
+                return;
+            }
+
+            racingAnimation = requestAnimationFrame(updateRacing);
+        }
+        racingAnimation = requestAnimationFrame(updateRacing);
+    }
+
+    // ==========================================
+    // STAGE 3: 初見殺跑酷 (I Wanna 惡搞風格)
+    // ==========================================
+    let parkourAnimation;
+    function initStage3() {
+        const canvas = document.getElementById('parkourCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let pX = 50, pY = 450;
+        let pWidth = 30, pHeight = 40;
+        let vy = 0;
+        let isGrounded = true;
+        let keys = {};
+        let frameCount = 0;
+
+        // 陷阱觸發旗標
+        let trap1Triggered = false; // 地板移開
+        let trap2Triggered = false; // 導彈突襲
+
+        let floorY = 500;
+        let floorXOffset = 0;
+        let missiles = [];
+
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        function updateParkour() {
+            frameCount++;
+
+            // 左右移動
+            if (keys['ArrowLeft'] || keys['a']) pX -= 5;
+            if (keys['ArrowRight'] || keys['d']) pX += 5;
+
+            // 跳躍
+            if ((keys['ArrowUp'] || keys['w'] || keys[' ']) && isGrounded) {
+                vy = -13;
+                isGrounded = false;
+            }
+
+            // 重力
+            vy += 0.6;
+            pY += vy;
+
+            // 【意想不到陷阱 1】當玩家走到 X: 250 ~ 400 區間時，地板突然往右抽乾！
+            if (pX > 250 && pX < 450) {
+                trap1Triggered = true;
+                if (floorXOffset < 200) floorXOffset += 15; // 地板迅速移開
+            }
+
+            // 【意想不到陷阱 2】當玩家走到 X: 500 時，右側瞬間射出極快的導彈
+            if (pX > 480 && !trap2Triggered) {
+                trap2Triggered = true;
+                missiles.push({ x: 850, y: 460, speed: 20 }); // 低空導彈，必須跳過去
+                missiles.push({ x: 950, y: 400, speed: 22 }); // 高空導彈
+            }
+
+            // 導彈更新
+            missiles.forEach(m => m.x -= m.speed);
+
+            // 地板碰撞檢測
+            let currentFloorY = floorY;
+            // 如果在陷阱區域且地板移開了，重力會讓玩家掉下去，但我們做一個隱形平台讓玩家「可以死裡逃生」展現神操作
+            if (pX > 250 && pX < 450 && trap1Triggered) {
+                // 地板空了！玩家如果反應快，可以用跳躍衝過去，或者踩在剩下的邊緣
+                currentFloorY = 900; // 掉入深淵
+            }
+
+            if (pY + pHeight >= floorY) {
+                // 如果沒掉進陷阱1，正常踩地
+                if (!(pX > 250 && pX < 450 && trap1Triggered)) {
+                    pY = floorY - pHeight;
+                    vy = 0;
+                    isGrounded = true;
+                }
+            }
+
+            // 邊界死掉復活機制 (惡搞：掉下去其實不會死，直接在右邊安全區復活，確保通關)
+            if (pY > 600) {
+                pX = 460;
+                pY = 400;
+                vy = 0;
+            }
+
+            // 繪製
+            ctx.clearRect(0, 0, 800, 600);
+
+            // 繪製正常地板與陷阱地板
+            ctx.fillStyle = '#666';
+            // 左側安全地板
+            ctx.fillRect(0, floorY, 250, 100);
+            // 陷阱地板 (會移動)
+            ctx.fillStyle = trap1Triggered ? '#ff3333' : '#666';
+            ctx.fillRect(250 + floorXOffset, floorY, 200, 100);
+            // 右側終點平台
+            ctx.fillStyle = '#666';
+            ctx.fillRect(450, floorY, 350, 100);
+
+            // 繪製玩家 (綠色方塊)
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillRect(pX, pY, pWidth, pHeight);
+
+            // 繪製導彈
+            ctx.fillStyle = '#ff1111';
+            missiles.forEach(m => {
+                ctx.fillRect(m.x, m.y, 40, 15);
+                // 提示光芒
+                ctx.fillStyle = '#ffcc00';
+                ctx.fillRect(m.x + 40, m.y + 3, 10, 9);
+                ctx.fillStyle = '#ff1111';
+            });
+
+            // 終點旗杆 (X: 720)
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(720, 350, 5, 150);
+            ctx.fillStyle = '#ff0055';
+            ctx.fillRect(680, 350, 40, 30);
+
+            // 觸碰終點 -> 進入驚喜結局
+            if (pX >= 680) {
+                cancelAnimationFrame(parkourAnimation);
+                switchStage(3, 4);
+                return;
+            }
+
+            parkourAnimation = requestAnimationFrame(updateParkour);
+        }
+        parkourAnimation = requestAnimationFrame(updateParkour);
+    }
+</script>
+
+</body>
+</html>
